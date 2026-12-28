@@ -4,22 +4,29 @@
 # Thêm: container anisette-v3 (127.0.0.1:6969) + file nginx mới cho subdomain mới
 #       + cert Let's Encrypt riêng + thư mục tĩnh /var/www/lscan/scan.
 #
-# Dùng: sudo bash deploy/vps_setup.sh <subdomain> <email>
+# Dùng: sudo bash deploy/vps_setup.sh <subdomain> [email]
 set -euo pipefail
 
-SUB="${1:?usage: vps_setup.sh <subdomain> <email>}"
-EMAIL="${2:?usage: vps_setup.sh <subdomain> <email>}"
+SUB="${1:?usage: vps_setup.sh <subdomain> [email]}"
+EMAIL="${2:-}"
 SITE="lscan-${SUB}"
 WWW="/var/www/lscan"
 NGINX_AVAIL="/etc/nginx/sites-available/${SITE}"
 NGINX_ENABLED="/etc/nginx/sites-enabled/${SITE}"
 
-command -v docker >/dev/null || { echo "docker chưa cài"; exit 1; }
 command -v nginx >/dev/null || { echo "nginx chưa cài"; exit 1; }
 
 if [ -e "${NGINX_AVAIL}" ] || [ -e "/etc/nginx/conf.d/${SITE}.conf" ]; then
   echo "Đã có cấu hình cho ${SUB} — dừng để tránh ghi đè."
   exit 1
+fi
+
+# 0) Docker (chỉ cài nếu chưa có; không mở port, không đụng dịch vụ khác)
+if ! command -v docker >/dev/null; then
+  export DEBIAN_FRONTEND=noninteractive
+  apt-get update -qq
+  apt-get install -y -qq docker.io >/dev/null
+  systemctl enable --now docker
 fi
 
 # 1) Anisette v3 server: chỉ nghe loopback, volume riêng
@@ -67,7 +74,11 @@ nginx -t
 systemctl reload nginx
 
 # 4) Cert riêng cho subdomain (certbot tự thêm khối 443 vào file mới này)
-certbot --nginx -d "${SUB}" --non-interactive --agree-tos -m "${EMAIL}" --redirect
+if [ -n "${EMAIL}" ]; then
+  certbot --nginx -d "${SUB}" --non-interactive --agree-tos -m "${EMAIL}" --redirect
+else
+  certbot --nginx -d "${SUB}" --non-interactive --agree-tos --register-unsafely-without-email --redirect
+fi
 
 echo "Xong:"
 echo "  Anisette: https://${SUB}/"
