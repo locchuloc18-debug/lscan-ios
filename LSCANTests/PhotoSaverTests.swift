@@ -26,4 +26,11 @@ final class PhotoSaverTests: XCTestCase {
     func testAlbumName() {
         XCTAssertEqual(PhotoSaver.albumName, "Tài liệu quét")
     }
+
+    func testInfoPlistHasPhotoLibraryUsageDescriptions() {
+        let read = Bundle.main.object(forInfoDictionaryKey: "NSPhotoLibraryUsageDescription") as? String
+        let add = Bundle.main.object(forInfoDictionaryKey: "NSPhotoLibraryAddUsageDescription") as? String
+        XCTAssertFalse((read ?? "").isEmpty)
+        XCTAssertFalse((add ?? "").isEmpty)
+    }
 }

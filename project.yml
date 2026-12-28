@@ -33,6 +33,7 @@ targets:
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
         NSCameraUsageDescription: "LSCAN dùng camera để quét tài liệu."
+        NSPhotoLibraryUsageDescription: "LSCAN cần truy cập Ảnh để lưu bản quét vào album Tài liệu quét."
         NSPhotoLibraryAddUsageDescription: "LSCAN cần quyền thêm ảnh để lưu bản quét vào Thư viện Ảnh."
         ITSAppUsesNonExemptEncryption: false
     settings:

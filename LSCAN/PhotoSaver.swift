@@ -29,7 +29,8 @@ enum PhotoSaver {
     static func save(_ images: [UIImage]) async throws {
         guard !images.isEmpty else { return }
 
-        let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
+        // Tạo album cần quyền đọc-ghi (readWrite); thiếu key NSPhotoLibraryUsageDescription sẽ crash TCC.
+        let status = await PHPhotoLibrary.requestAuthorization(for: .readWrite)
         guard status == .authorized || status == .limited else {
             throw PhotoSaverError.notAuthorized
         }
@@ -37,6 +38,17 @@ enum PhotoSaver {
         let datas = images.compactMap(jpegData(from:))
         guard datas.count == images.count else {
             throw PhotoSaverError.encodingFailed
+        }
+
+        if status == .limited {
+            // Người dùng chọn "Limited Access": không tạo được album, lưu thẳng vào Thư viện Ảnh.
+            try await performChanges {
+                for data in datas {
+                    let request = PHAssetCreationRequest.forAsset()
+                    request.addResource(with: .photo, data: data, options: nil)
+                }
+            }
+            return
         }
 
         let album = try await findOrCreateAlbum(named: albumName)
