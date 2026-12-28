@@ -4,6 +4,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      runner:
+        description: "Runner label (macos-15-intel, macos-15, macos-26...)"
+        required: false
+        default: "macos-15-intel"
 
 concurrency:
   group: ios-${{ github.ref }}
@@ -11,20 +16,27 @@ concurrency:
 
 jobs:
   build:
-    runs-on: macos-15-intel
+    # macos-15-intel chạy ổn định hơn arm64; có thể đổi khi dispatch workflow.
+    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
+    timeout-minutes: 30
     env:
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_NO_INSTALL_CLEANUP: "1"
       VPS_HOST: ${{ secrets.VPS_HOST }}
       PUBLIC_BASE_URL: ${{ vars.PUBLIC_BASE_URL }}
     steps:
       - uses: actions/checkout@v4
 
       - name: Install XcodeGen
+        timeout-minutes: 8
         run: brew install xcodegen
 
       - name: Generate Xcode project
+        timeout-minutes: 3
         run: xcodegen generate
 
       - name: Run unit tests
+        timeout-minutes: 15
         run: |
           set -euo pipefail
           UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for k,v in sorted(d.items()) if 'iOS' in k for x in v if 'iPhone' in x['name']))")
@@ -35,9 +47,12 @@ jobs:
             -scheme LSCAN \
             -destination "platform=iOS Simulator,id=$UDID" \
             -derivedDataPath build-test \
+            -test-timeouts-enabled YES \
+            -default-test-execution-time-allowance 120 \
             | tail -n 120
 
       - name: Build unsigned app
+        timeout-minutes: 12
         run: |
           set -euo pipefail
           xcodebuild \
@@ -75,6 +90,7 @@ jobs:
 
       - name: Deploy to VPS
         if: env.VPS_HOST != '' && env.PUBLIC_BASE_URL != ''
+        timeout-minutes: 5
         env:
           VPS_USER: ${{ secrets.VPS_USER }}
           VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
@@ -85,9 +101,10 @@ jobs:
           printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/lscan_key
           chmod 600 ~/.ssh/lscan_key
           PORT="${VPS_PORT:-22}"
-          SSH="ssh -i $HOME/.ssh/lscan_key -p $PORT -o StrictHostKeyChecking=accept-new $VPS_USER@$VPS_HOST"
-          $SSH "mkdir -p /var/www/lscan/scan"
-          scp -i "$HOME/.ssh/lscan_key" -P "$PORT" -o StrictHostKeyChecking=accept-new \
+          SSH_OPTS="-i $HOME/.ssh/lscan_key -p $PORT -o StrictHostKeyChecking=accept-new -o BatchMode=yes -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=3"
+          SCP_OPTS="-i $HOME/.ssh/lscan_key -P $PORT -o StrictHostKeyChecking=accept-new -o BatchMode=yes -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=3"
+          ssh $SSH_OPTS "$VPS_USER@$VPS_HOST" "mkdir -p /var/www/lscan/scan"
+          scp $SCP_OPTS \
             LSCAN.ipa source.json \
             LSCAN/Assets.xcassets/AppIcon.appiconset/icon-1024.png \
             "$VPS_USER@$VPS_HOST:/var/www/lscan/scan/"
