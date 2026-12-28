@@ -11,7 +11,7 @@ concurrency:
 
 jobs:
   build:
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     env:
       VPS_HOST: ${{ secrets.VPS_HOST }}
       PUBLIC_BASE_URL: ${{ vars.PUBLIC_BASE_URL }}
