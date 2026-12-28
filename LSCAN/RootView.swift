@@ -6,13 +6,25 @@ struct RootView: View {
     @State private var pages: [UIImage] = []
     @State private var showScanner = false
     @State private var scannerError: String?
+    @State private var scans: [SavedScan] = []
+    @State private var selectedScan: SavedScan?
 
     var body: some View {
         ZStack {
             if pages.isEmpty {
-                launchView
+                HomeView(
+                    scans: scans,
+                    scannerError: scannerError,
+                    onScan: openScanner,
+                    onSelect: { selectedScan = $0 }
+                )
             } else {
-                PreviewView(pages: pages, onSaved: reset, onDelete: reset)
+                PreviewView(
+                    pages: pages,
+                    onSaved: { scans = ScanStore.loadAll() },
+                    onDelete: { pages = [] },
+                    onClose: { pages = [] }
+                )
             }
         }
         .fullScreenCover(isPresented: $showScanner) {
@@ -30,51 +42,28 @@ struct RootView: View {
             )
             .ignoresSafeArea()
         }
+        .sheet(item: $selectedScan) { scan in
+            ScanDetailView(
+                scan: scan,
+                onDelete: {
+                    ScanStore.delete(scan)
+                    scans = ScanStore.loadAll()
+                    selectedScan = nil
+                },
+                onClose: { selectedScan = nil }
+            )
+        }
         .onAppear {
-            if pages.isEmpty {
-                openScannerIfNeeded()
-            }
+            scans = ScanStore.loadAll()
         }
     }
 
-    private var launchView: some View {
-        VStack(spacing: 20) {
-            Image(systemName: "doc.viewfinder")
-                .font(.system(size: 72, weight: .regular))
-                .foregroundColor(.accentColor)
-            Text("LSCAN")
-                .font(.largeTitle.bold())
-            if let scannerError {
-                Text(scannerError)
-                    .font(.footnote)
-                    .foregroundColor(.red)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 32)
-            }
-            Button {
-                openScannerIfNeeded()
-            } label: {
-                Label("Quét tài liệu", systemImage: "camera.viewfinder")
-                    .font(.headline)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-            }
-            .buttonStyle(.borderedProminent)
-        }
-    }
-
-    private func openScannerIfNeeded() {
+    private func openScanner() {
         guard VNDocumentCameraViewController.isSupported else {
             scannerError = "Máy này không hỗ trợ quét tài liệu bằng camera."
             return
         }
+        scannerError = nil
         showScanner = true
-    }
-
-    private func reset() {
-        pages = []
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-            openScannerIfNeeded()
-        }
     }
 }

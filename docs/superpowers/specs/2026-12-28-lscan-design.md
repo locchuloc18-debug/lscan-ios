@@ -63,3 +63,10 @@ Tên app: **LSCAN**. Biểu tượng: nền xanh lá, tối giản.
 - Subdomain dùng cho anisette/IPA (nên tách khỏi keno.id.vn nếu có domain khác).
 - Dùng Apple ID chính hay tạo Apple ID phụ.
 - Quyền truy cập VPS (SSH) + GitHub repo để đẩy code.
+
+## v2 (2026-12-29) — giữ VisionKit, bổ sung UI
+- App khai báo tiếng Việt (`CFBundleDevelopmentRegion=vi`, `CFBundleLocalizations=[vi]`, `CFBundleAllowMixedLocalizations`) để trình quét VisionKit hiển thị tiếng Việt; kèm `ScannerLocalizer` dịch/ẩn các chữ Anh còn sót (Retake → Chụp lại, Keep Scan/Giữ bản quét → Giữ ảnh, ẩn "Position the document in view", "Drag a corner…").
+- Mở app → Trang chủ: nút lớn "Quét tài liệu" giữa màn hình + Thư viện ảnh đã scan (lưới thumbnail, bấm xem lại, Gửi/Xoá trong chi tiết). Không tự mở camera.
+- Lưu: lưu ảnh vào Photos album "Tài liệu quét" + lưu bản scan vào thư viện app (`ScanStore`, Documents/scans), không đóng/không reset màn hình, hiện "Đã lưu N trang", nút chuyển "Đã lưu".
+- Preview có nút "Xong" (về trang chủ); thùng rác bỏ bản quét hiện tại.
+- Không làm (vẫn cần camera tự làm nếu muốn): flash mặc định tắt, thanh nút trên crop/bộ lọc/xoay, khung nhận diện live.

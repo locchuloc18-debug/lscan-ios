@@ -5,15 +5,18 @@ struct PreviewView: View {
     let pages: [UIImage]
     let onSaved: () -> Void
     let onDelete: () -> Void
+    let onClose: () -> Void
 
     @State private var pageIndex = 0
     @State private var isSaving = false
+    @State private var saved = false
     @State private var toast: String?
     @State private var saveError: String?
     @State private var showShare = false
 
     var body: some View {
         VStack(spacing: 0) {
+            topBar
             TabView(selection: $pageIndex) {
                 ForEach(pages.indices, id: \.self) { index in
                     Image(uiImage: pages[index])
@@ -25,17 +28,6 @@ struct PreviewView: View {
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
             .background(Color.black)
-            .overlay(alignment: .top) {
-                if pages.count > 1 {
-                    Text("\(pageIndex + 1)/\(pages.count)")
-                        .font(.footnote.monospacedDigit())
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 5)
-                        .background(.ultraThinMaterial, in: Capsule())
-                        .padding(.top, 10)
-                }
-            }
-
             bottomBar
         }
         .background(Color(.systemBackground))
@@ -47,7 +39,7 @@ struct PreviewView: View {
                     .padding(.horizontal, 16)
                     .padding(.vertical, 10)
                     .background(Color.accentColor, in: Capsule())
-                    .padding(.top, 12)
+                    .padding(.top, 56)
             }
         }
         .sheet(isPresented: $showShare) {
@@ -61,6 +53,23 @@ struct PreviewView: View {
         } message: {
             Text(saveError ?? "")
         }
+    }
+
+    private var topBar: some View {
+        HStack {
+            Button("Xong") { onClose() }
+                .font(.headline)
+                .disabled(isSaving)
+            Spacer()
+            if pages.count > 1 {
+                Text("\(pageIndex + 1)/\(pages.count)")
+                    .font(.footnote.monospacedDigit())
+                    .foregroundColor(.secondary)
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 12)
+        .background(.bar)
     }
 
     private var bottomBar: some View {
@@ -98,6 +107,10 @@ struct PreviewView: View {
                     if isSaving {
                         ProgressView()
                             .frame(minWidth: 92)
+                    } else if saved {
+                        Label("Đã lưu", systemImage: "checkmark")
+                            .font(.headline)
+                            .frame(minWidth: 92)
                     } else {
                         Label("Lưu", systemImage: "square.and.arrow.down.fill")
                             .font(.headline)
@@ -107,7 +120,7 @@ struct PreviewView: View {
             }
             .buttonStyle(.borderedProminent)
             .tint(Color.accentColor)
-            .disabled(isSaving)
+            .disabled(isSaving || saved)
             .accessibilityLabel("Lưu")
         }
         .padding(.horizontal, 20)
@@ -116,20 +129,21 @@ struct PreviewView: View {
     }
 
     private func save() {
-        guard !isSaving else { return }
+        guard !isSaving, !saved else { return }
         isSaving = true
         let images = pages
         Task {
             do {
                 try await PhotoSaver.save(images)
+                _ = try ScanStore.save(images)
                 await MainActor.run {
                     isSaving = false
+                    saved = true
                     toast = "Đã lưu \(images.count) trang"
-                }
-                try? await Task.sleep(nanoseconds: 900_000_000)
-                await MainActor.run {
                     onSaved()
                 }
+                try? await Task.sleep(nanoseconds: 1_500_000_000)
+                await MainActor.run { toast = nil }
             } catch {
                 await MainActor.run {
                     isSaving = false
