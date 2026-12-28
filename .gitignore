@@ -1,0 +1,20 @@
+# Xcode / XcodeGen
+LSCAN.xcodeproj/
+build/
+build-test/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+Payload/
+*.ipa
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Python
+__pycache__/
+*.pyc
+
+# Superpowers scratch
+.superpowers/

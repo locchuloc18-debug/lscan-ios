@@ -1,0 +1,93 @@
+name: iOS
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-latest
+    env:
+      VPS_HOST: ${{ secrets.VPS_HOST }}
+      PUBLIC_BASE_URL: ${{ vars.PUBLIC_BASE_URL }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Run unit tests
+        run: |
+          set -euo pipefail
+          UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for k,v in sorted(d.items()) if 'iOS' in k for x in v if 'iPhone' in x['name']))")
+          echo "Simulator: $UDID"
+          set -o pipefail
+          xcodebuild test \
+            -project LSCAN.xcodeproj \
+            -scheme LSCAN \
+            -destination "platform=iOS Simulator,id=$UDID" \
+            -derivedDataPath build-test \
+            | tail -n 120
+
+      - name: Build unsigned app
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -project LSCAN.xcodeproj \
+            -scheme LSCAN \
+            -sdk iphoneos \
+            -configuration Release \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build | tail -n 120
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/LSCAN.app Payload/
+          zip -qry LSCAN.ipa Payload
+          ls -lh LSCAN.ipa
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: LSCAN-ipa
+          path: LSCAN.ipa
+          if-no-files-found: error
+
+      - name: Build SideStore source.json
+        if: env.PUBLIC_BASE_URL != ''
+        run: |
+          set -euo pipefail
+          python3 scripts/make_source.py \
+            --ipa LSCAN.ipa \
+            --base-url "$PUBLIC_BASE_URL" \
+            --version "1.0.${{ github.run_number }}" \
+            --out source.json
+          cat source.json
+
+      - name: Deploy to VPS
+        if: env.VPS_HOST != '' && env.PUBLIC_BASE_URL != ''
+        env:
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_PORT: ${{ secrets.VPS_PORT }}
+        run: |
+          set -euo pipefail
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/lscan_key
+          chmod 600 ~/.ssh/lscan_key
+          PORT="${VPS_PORT:-22}"
+          SSH="ssh -i $HOME/.ssh/lscan_key -p $PORT -o StrictHostKeyChecking=accept-new $VPS_USER@$VPS_HOST"
+          $SSH "mkdir -p /var/www/lscan/scan"
+          scp -i "$HOME/.ssh/lscan_key" -P "$PORT" -o StrictHostKeyChecking=accept-new \
+            LSCAN.ipa source.json \
+            LSCAN/Assets.xcassets/AppIcon.appiconset/icon-1024.png \
+            "$VPS_USER@$VPS_HOST:/var/www/lscan/scan/"
